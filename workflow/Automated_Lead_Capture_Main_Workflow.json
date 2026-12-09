@@ -1,0 +1,534 @@
+{
+  "name": "Automated Lead Capture - Main",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "configure-a-unique-path",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "c6b41b01-61cc-4387-b6fb-2e6004c4aba8",
+      "name": "Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst items = $input.all();\n\nconst requiredFields = [\n  'full_name',\n  'email',\n  'service',\n  'message',\n];\n\nreturn items.map((item) => {\n  const body = item.json?.body;\n  const errors = [];\n\n  // 1. Comprobar que el cuerpo sea un objeto JSON.\n  if (\n    body === null ||\n    typeof body !== 'object' ||\n    Array.isArray(body)\n  ) {\n    return {\n      json: {\n        is_valid: false,\n        errors: [\n          'El cuerpo de la solicitud debe ser un objeto JSON.',\n        ],\n      },\n    };\n  }\n\n  const lead = {};\n\n  // 2. Comprobar los cuatro campos obligatorios.\n  for (const field of requiredFields) {\n    if (!Object.prototype.hasOwnProperty.call(body, field)) {\n      errors.push(`Falta el campo obligatorio: ${field}.`);\n      continue;\n    }\n\n    if (typeof body[field] !== 'string') {\n      errors.push(`El campo ${field} debe ser texto.`);\n      continue;\n    }\n\n    const value = body[field].trim();\n\n    if (value.length === 0) {\n      errors.push(`El campo ${field} no puede estar vacío.`);\n      continue;\n    }\n\n    lead[field] = value;\n  }\n\n  // 3. Validación pragmática del formato del correo.\n  if (\n    typeof lead.email === 'string' &&\n    !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(lead.email)\n  ) {\n    errors.push('El formato del correo electrónico no es válido.');\n  }\n\n  // 4. Si hay errores, devolver únicamente información\n  //    de validación, sin propagar los encabezados HTTP.\n  if (errors.length > 0) {\n    return {\n      json: {\n        is_valid: false,\n        errors,\n      },\n    };\n  }\n\n  // 5. Devolver únicamente los datos necesarios y normalizados.\n  return {\n    json: {\n      is_valid: true,\n      full_name: lead.full_name,\n      email: lead.email,\n      email_normalized: lead.email.toLowerCase(),\n      service: lead.service,\n      message: lead.message,\n    },\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "5d342114-292f-4e31-8815-5aae16ab1345",
+      "name": "Validate & Normalize Lead"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "f51034e8-5c50-4a8d-b109-fdf88b5aa88b",
+              "leftValue": "={{ $json.is_valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        0
+      ],
+      "id": "1fa955eb-5a82-4377-bdea-e118960024bf",
+      "name": "Is Lead Valid?"
+    },
+    {
+      "parameters": {
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        656,
+        128
+      ],
+      "id": "5993a824-8d04-4dc9-9c6e-31d9b93fb114",
+      "name": "Respond 400 - Validation Error"
+    },
+    {
+      "parameters": {
+        "operation": "rowExists",
+        "dataTableId": {
+          "__rl": true,
+          "value": "RESELECT_THE_LEADS_DATA_TABLE",
+          "mode": "list",
+          "cachedResultName": "leads"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "email_normalized",
+              "keyValue": "={{ $json.email_normalized }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        656,
+        -192
+      ],
+      "id": "fe527a4c-4469-4610-8f01-53376ab6ebce",
+      "name": "Check Existing Lead"
+    },
+    {
+      "parameters": {
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "value": "RESELECT_THE_LEADS_DATA_TABLE",
+          "mode": "list",
+          "cachedResultName": "leads"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "email_normalized",
+              "keyValue": "={{ $json.email_normalized }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        656,
+        -48
+      ],
+      "id": "b2ce4aa8-97e3-4cab-a8f6-0c9de464654d",
+      "name": "Check New Lead"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"success\": false,\n  \"error\": \"duplicate_lead\",\n  \"message\": \"A contact with this email address is already registered.\"\n}",
+        "options": {
+          "responseCode": 409
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        880,
+        -192
+      ],
+      "id": "98f6b2bd-2a4d-4dff-848a-f28ad6209c16",
+      "name": "Respond 409 - Duplicate Lead"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "aa7fa2bb-f951-4b5d-a00b-ad1c71099f3c",
+              "name": "received_at",
+              "value": "={{ $now.setZone('America/Caracas').toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "6b6f80da-11bd-4298-a4f5-325c59404e7d",
+              "name": "full_name",
+              "value": "={{ $json.full_name }}",
+              "type": "string"
+            },
+            {
+              "id": "9101b5b6-8b06-428e-a6f5-43cde79e9a83",
+              "name": "email",
+              "value": "={{ $json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "f9986431-41ab-405a-b725-b700e349c1ad",
+              "name": "email_normalized",
+              "value": "={{ $json.email_normalized }}",
+              "type": "string"
+            },
+            {
+              "id": "0ac38b23-258c-4789-9f6e-9ea562c5fb8c",
+              "name": "service",
+              "value": "={{ $json.service }}",
+              "type": "string"
+            },
+            {
+              "id": "eb1b5c2c-80b6-47c2-9168-1c812fa8ed96",
+              "name": "message",
+              "value": "={{ $json.message }}",
+              "type": "string"
+            },
+            {
+              "id": "e9d0d46d-1825-4faa-8676-55b718f50c0c",
+              "name": "source",
+              "value": "webhook",
+              "type": "string"
+            },
+            {
+              "id": "a15478b0-c45f-40f7-ad14-b4e1a65da7d3",
+              "name": "status",
+              "value": "new",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        880,
+        -48
+      ],
+      "id": "f1c3ff8c-9d7f-4914-bbb0-41f245bc185c",
+      "name": "Prepare Lead for Insert"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "RESELECT_THE_LEADS_DATA_TABLE",
+          "mode": "list",
+          "cachedResultName": "leads"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "a67c520e-24ce-4b86-81ed-150b7b122781",
+              "displayName": "received_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "c230056a-f4e0-40a7-8fd4-be6d64cb62aa",
+              "displayName": "full_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "177fa170-f1f0-47ee-9e6f-1f9661e0b7da",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "6967fa36-d18c-4740-810b-a628cc1c5fec",
+              "displayName": "email_normalized",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "8fa1f7e6-416b-47dd-af61-9ebb593ef0fb",
+              "displayName": "service",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "95a5ec3f-ae59-414c-820d-ba734b858c62",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "2d30062c-0e8c-4943-91f5-bb6843f82795",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "97e86693-1bf0-4e39-b556-f42643c41e7c",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1104,
+        -48
+      ],
+      "id": "fb310627-351c-44bb-bf55-98466767d665",
+      "name": "Insert New Lead",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=\n{{\n(() => {\n  const lead = $('Prepare Lead for Insert').item.json;\n\n  // Escapa HTML y limita la longitud de cada campo\n  // exclusivamente para la notificación.\n  const safe = (value, maxLength) => {\n    const original = String(value ?? '');\n    const truncated = original.length > maxLength;\n    const text = truncated\n      ? original.slice(0, maxLength) + '… [recortado]'\n      : original;\n\n    return text\n      .replace(/&/g, '&amp;')\n      .replace(/</g, '&lt;')\n      .replace(/>/g, '&gt;');\n  };\n\n  return [\n    '<b>Nuevo contacto recibido</b>',\n    '',\n    `<b>Nombre:</b> ${safe(lead.full_name, 160)}`,\n    `<b>Correo:</b> ${safe(lead.email, 254)}`,\n    `<b>Servicio:</b> ${safe(lead.service, 300)}`,\n    `<b>Mensaje:</b> ${safe(lead.message, 1500)}`,\n    `<b>Recibido:</b> ${safe(lead.received_at, 40)}`\n  ].join('\\n');\n})()\n}}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1328,
+        -64
+      ],
+      "id": "0a3c3085-4b4a-46ae-940e-64b5c328167e",
+      "name": "Send Lead Notification",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"success\": true,\n  \"message\": \"Contact received and stored successfully.\",\n  \"notification_status\": \"sent\"\n}",
+        "options": {
+          "responseCode": 201
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1552,
+        -144
+      ],
+      "id": "8c120def-0aa7-4efd-a444-222d7f117f44",
+      "name": "Respond 201 - Notification Sent",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"success\": true,\n  \"message\": \"Contact received and stored successfully, but notification could not be delivered.\",\n  \"notification_status\": \"failed\"\n}",
+        "options": {
+          "responseCode": 201
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1552,
+        48
+      ],
+      "id": "2f182f11-059d-4658-9e1e-94ff7be75b99",
+      "name": "Respond 201 - Notification Failed",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"success\": false,\n  \"error\": \"storage_error\",\n  \"message\": \"The contact could not be stored. Please try again later.\"\n}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1280,
+        112
+      ],
+      "id": "67998d51-06ee-4138-ac11-ae22e66a6ed2",
+      "name": "Respond 502 - Storage Error"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate & Normalize Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & Normalize Lead": {
+      "main": [
+        [
+          {
+            "node": "Is Lead Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Lead Valid?": {
+      "main": [
+        [
+          {
+            "node": "Check Existing Lead",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Check New Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 400 - Validation Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check New Lead": {
+      "main": [
+        [
+          {
+            "node": "Prepare Lead for Insert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Existing Lead": {
+      "main": [
+        [
+          {
+            "node": "Respond 409 - Duplicate Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Lead for Insert": {
+      "main": [
+        [
+          {
+            "node": "Insert New Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert New Lead": {
+      "main": [
+        [
+          {
+            "node": "Send Lead Notification",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 502 - Storage Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Lead Notification": {
+      "main": [
+        [
+          {
+            "node": "Respond 201 - Notification Sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 201 - Notification Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "saveManualExecutions": false,
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveExecutionProgress": false
+  },
+  "nodeGroups": [],
+  "tags": []
+}

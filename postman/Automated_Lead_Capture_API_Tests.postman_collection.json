@@ -1,0 +1,876 @@
+{
+  "info": {
+    "name": "Automated Lead Capture - API Tests",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Copia saneada para portafolio. Antes de ejecutar, configura en un entorno local de Postman las variables n8n_base_url y lead_capture_secret, y ajusta webhook_path al Path del nodo Webhook de tu propia instancia. Las pruebas T06 y T07 requieren las modificaciones temporales descritas en sus instrucciones; no ejecutes la colección completa con Collection Runner."
+  },
+  "item": [
+    {
+      "name": "T01 - Contacto nuevo",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "// Automated Lead Capture - T01",
+              "// Validación automática de la respuesta de un contacto nuevo.",
+              "",
+              "let responseBody;",
+              "let validJson = true;",
+              "",
+              "try {",
+              "    responseBody = pm.response.json();",
+              "} catch (error) {",
+              "    validJson = false;",
+              "}",
+              "",
+              "// 1. Comprobar el código HTTP.",
+              "pm.test(\"T01 - HTTP 201 Created\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "",
+              "// 2. Comprobar que la respuesta sea JSON válido.",
+              "pm.test(\"T01 - Valid JSON response\", function () {",
+              "    pm.expect(validJson).to.eql(true);",
+              "});",
+              "",
+              "// 3. Comprobar que el registro fue exitoso.",
+              "pm.test(\"T01 - Success is true\", function () {",
+              "    pm.expect(validJson && responseBody.success).to.eql(true);",
+              "});",
+              "",
+              "// 4. Comprobar el mensaje esperado.",
+              "pm.test(\"T01 - Success message\", function () {",
+              "    pm.expect(",
+              "        validJson ? responseBody.message : undefined",
+              "    ).to.eql(",
+              "        \"Contact received and stored successfully.\"",
+              "    );",
+              "});",
+              "",
+              "// 5. Comprobar el resultado de Telegram.",
+              "pm.test(\"T01 - Telegram notification sent\", function () {",
+              "    pm.expect(",
+              "        validJson ? responseBody.notification_status : undefined",
+              "    ).to.eql(\"sent\");",
+              "});",
+              ""
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-lead-capture-key",
+            "value": "{{lead_capture_secret}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n    \"full_name\": \"Contacto de prueba - Postman Collection\",\r\n    \"email\": \"prueba.collection.t01.20261208@example.com\",\r\n    \"service\": \"Automatizacion industrial\",\r\n    \"message\": \"Solicitud sintetica para comprobar el funcionamiento de la coleccion de pruebas Automated Lead Capture.\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{n8n_base_url}}/webhook-test/{{webhook_path}}",
+          "host": [
+            "{{n8n_base_url}}"
+          ],
+          "path": [
+            "webhook-test",
+            "{{webhook_path}}"
+          ]
+        },
+        "description": "StartFragment\n\n> \n\n**Objetivo:** comprobar el registro de un contacto nuevo mediante el endpoint de captación.\n\n**Resultado esperado:** HTTP 201 Created, una nueva fila en n8n Data Tables y una notificación exitosa en Telegram.\n\n**Precondición:** la dirección de correo no debe existir previamente en la tabla leads.\n\n \n  \n\nEndFragment"
+      },
+      "response": []
+    },
+    {
+      "name": "T02 - Campo obligatorio ausente",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "let responseBody;",
+              "let validJson = true;",
+              "",
+              "try {",
+              "    responseBody = pm.response.json();",
+              "} catch (error) {",
+              "    validJson = false;",
+              "    responseBody = {};",
+              "}",
+              "",
+              "// 1. Código HTTP esperado.",
+              "pm.test(\"T02 - HTTP 400 Bad Request\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "",
+              "// 2. Respuesta JSON válida.",
+              "pm.test(\"T02 - Valid JSON response\", function () {",
+              "    pm.expect(validJson).to.eql(true);",
+              "});",
+              "",
+              "// 3. La solicitud debe ser inválida.",
+              "pm.test(\"T02 - is_valid is false\", function () {",
+              "    pm.expect(responseBody.is_valid).to.eql(false);",
+              "});",
+              "",
+              "// 4. Identificación del campo ausente.",
+              "pm.test(\"T02 - Missing message field identified\", function () {",
+              "    pm.expect(responseBody.errors).to.be.an(\"array\");",
+              "    pm.expect(responseBody.errors).to.include(",
+              "        \"Falta el campo obligatorio: message.\"",
+              "    );",
+              "});",
+              ""
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-lead-capture-key",
+            "value": "{{lead_capture_secret}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"full_name\": \"Carlos Mendoza\",\r\n  \"email\": \"carlos.mendoza@example.com\",\r\n  \"service\": \"Automatizacion industrial\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{n8n_base_url}}/webhook-test/{{webhook_path}}",
+          "host": [
+            "{{n8n_base_url}}"
+          ],
+          "path": [
+            "webhook-test",
+            "{{webhook_path}}"
+          ]
+        },
+        "description": "StartFragment\n\n**Objetivo:** comprobar que el sistema rechace solicitudes cuando falta uno de los campos obligatorios.\n\n**Campo omitido:** `message`.\n\n**Resultado esperado:** HTTP 400 Bad Request.\n\n**Respuesta esperada:** `is_valid: false` y un error que identifique el campo `message`.\n\n**Efecto esperado:** ninguna inserción en Data Tables y ninguna notificación de Telegram.\n\nEndFragment"
+      },
+      "response": []
+    },
+    {
+      "name": "T03 - Campo obligatorio vacío",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "let responseBody;",
+              "let validJson = true;",
+              "",
+              "try {",
+              "    responseBody = pm.response.json();",
+              "} catch (error) {",
+              "    validJson = false;",
+              "    responseBody = {};",
+              "}",
+              "",
+              "// 1. Código HTTP.",
+              "pm.test(\"T03 - HTTP 400 Bad Request\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "",
+              "// 2. JSON válido.",
+              "pm.test(\"T03 - Valid JSON response\", function () {",
+              "    pm.expect(validJson).to.eql(true);",
+              "});",
+              "",
+              "// 3. El contacto debe ser inválido.",
+              "pm.test(\"T03 - is_valid is false\", function () {",
+              "    pm.expect(responseBody.is_valid).to.eql(false);",
+              "});",
+              "",
+              "// 4. Identificar el campo vacío.",
+              "pm.test(\"T03 - Empty message field identified\", function () {",
+              "    pm.expect(responseBody.errors).to.be.an(\"array\");",
+              "    pm.expect(responseBody.errors).to.include(",
+              "        \"El campo message no puede estar vacío.\"",
+              "    );",
+              "});",
+              ""
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-lead-capture-key",
+            "value": "{{lead_capture_secret}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"full_name\": \"Carlos Mendoza\",\r\n  \"email\": \"carlos.mendoza@example.com\",\r\n  \"service\": \"Automatizacion industrial\",\r\n  \"message\": \"   \"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{n8n_base_url}}/webhook-test/{{webhook_path}}",
+          "host": [
+            "{{n8n_base_url}}"
+          ],
+          "path": [
+            "webhook-test",
+            "{{webhook_path}}"
+          ]
+        },
+        "description": "StartFragment\n\n**Objetivo:** comprobar que el sistema rechace los campos obligatorios que contienen únicamente espacios en blanco.\n\n**Campo evaluado:** `message`.\n\n**Resultado esperado:** HTTP 400 Bad Request.\n\n**Respuesta esperada:** `is_valid: false` y un mensaje que identifique que el campo `message` no puede estar vacío.\n\n**Efecto esperado:** ninguna inserción en Data Tables y ninguna notificación de Telegram.\n\nEndFragment"
+      },
+      "response": []
+    },
+    {
+      "name": "T04 - Correo inválido",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "let responseBody;",
+              "let validJson = true;",
+              "",
+              "try {",
+              "    responseBody = pm.response.json();",
+              "} catch (error) {",
+              "    validJson = false;",
+              "    responseBody = {};",
+              "}",
+              "",
+              "// 1. Código HTTP esperado.",
+              "pm.test(\"T04 - HTTP 400 Bad Request\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "",
+              "// 2. Respuesta JSON válida.",
+              "pm.test(\"T04 - Valid JSON response\", function () {",
+              "    pm.expect(validJson).to.eql(true);",
+              "});",
+              "",
+              "// 3. Solicitud clasificada como inválida.",
+              "pm.test(\"T04 - is_valid is false\", function () {",
+              "    pm.expect(responseBody.is_valid).to.eql(false);",
+              "});",
+              "",
+              "// 4. Error específico del correo.",
+              "pm.test(\"T04 - Invalid email format identified\", function () {",
+              "    pm.expect(responseBody.errors).to.be.an(\"array\");",
+              "    pm.expect(responseBody.errors).to.include(",
+              "        \"El formato del correo electrónico no es válido.\"",
+              "    );",
+              "});",
+              ""
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-lead-capture-key",
+            "value": "{{lead_capture_secret}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"full_name\": \"Carlos Mendoza\",\r\n  \"email\": \"correo-invalido\",\r\n  \"service\": \"Automatizacion industrial\",\r\n  \"message\": \"Solicitud de prueba para validar el formato del correo electronico.\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{n8n_base_url}}/webhook-test/{{webhook_path}}",
+          "host": [
+            "{{n8n_base_url}}"
+          ],
+          "path": [
+            "webhook-test",
+            "{{webhook_path}}"
+          ]
+        },
+        "description": "StartFragment\n\n**Objetivo:** comprobar que el sistema rechace solicitudes cuyo correo electrónico no cumple el formato básico esperado.\n\n**Campo evaluado:** `email`.\n\n**Valor de prueba:** `correo-invalido`.\n\n**Resultado esperado:** HTTP 400 Bad Request.\n\n**Respuesta esperada:** `is_valid: false` y un mensaje que identifique el formato inválido del correo electrónico.\n\n**Efecto esperado:** ninguna inserción en Data Tables y ninguna notificación de Telegram.\n\nEndFragment"
+      },
+      "response": []
+    },
+    {
+      "name": "T05 - Contacto duplicado",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "let responseBody;",
+              "let validJson = true;",
+              "",
+              "try {",
+              "    responseBody = pm.response.json();",
+              "} catch (error) {",
+              "    validJson = false;",
+              "    responseBody = {};",
+              "}",
+              "",
+              "// 1. Código HTTP esperado.",
+              "pm.test(\"T05 - HTTP 409 Conflict\", function () {",
+              "    pm.response.to.have.status(409);",
+              "});",
+              "",
+              "// 2. Respuesta JSON válida.",
+              "pm.test(\"T05 - Valid JSON response\", function () {",
+              "    pm.expect(validJson).to.eql(true);",
+              "});",
+              "",
+              "// 3. El sistema debe indicar que no hubo éxito.",
+              "pm.test(\"T05 - Success is false\", function () {",
+              "    pm.expect(responseBody.success).to.eql(false);",
+              "});",
+              "",
+              "// 4. Identificar específicamente el conflicto.",
+              "pm.test(\"T05 - Duplicate lead identified\", function () {",
+              "    pm.expect(responseBody.error).to.eql(\"duplicate_lead\");",
+              "});",
+              "",
+              "// 5. Mensaje de respuesta esperado.",
+              "pm.test(\"T05 - Duplicate message\", function () {",
+              "    pm.expect(responseBody.message).to.eql(",
+              "        \"A contact with this email address is already registered.\"",
+              "    );",
+              "});",
+              ""
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-lead-capture-key",
+            "value": "{{lead_capture_secret}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"full_name\": \"Contacto duplicado de prueba\",\n  \"email\": \"  PRUEBA.COLLECTION.T01.20261208@EXAMPLE.COM  \",\n  \"service\": \"Automatizacion industrial\",\n  \"message\": \"Solicitud para comprobar la deteccion de contactos duplicados.\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{n8n_base_url}}/webhook-test/{{webhook_path}}",
+          "host": [
+            "{{n8n_base_url}}"
+          ],
+          "path": [
+            "webhook-test",
+            "{{webhook_path}}"
+          ]
+        },
+        "description": "StartFragment\n\n**Objetivo:** comprobar que el sistema identifique y rechace contactos cuyo correo electrónico ya está registrado.\n\n**Campo evaluado:** `email_normalized`.\n\n**Precondición:** debe existir previamente en la tabla `leads` el correo registrado por T01: `prueba.collection.t01.20261208@example.com`.\n\n**Variación de entrada:** el correo se envía con mayúsculas y espacios externos para comprobar la normalización.\n\n**Resultado esperado:** HTTP 409 Conflict.\n\n**Respuesta esperada:** `success: false`, `error: duplicate_lead` y el mensaje de contacto previamente registrado.\n\n**Efecto esperado:** ninguna fila nueva en Data Tables y ninguna notificación adicional de Telegram.\n\nEndFragment"
+      },
+      "response": []
+    },
+    {
+      "name": "T06 - Fallo de almacenamiento",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "let responseBody;",
+              "let validJson = true;",
+              "",
+              "try {",
+              "    responseBody = pm.response.json();",
+              "} catch (error) {",
+              "    validJson = false;",
+              "    responseBody = {};",
+              "}",
+              "",
+              "// 1. Código HTTP esperado.",
+              "pm.test(\"T06 - HTTP 502 Bad Gateway\", function () {",
+              "    pm.response.to.have.status(502);",
+              "});",
+              "",
+              "// 2. JSON válido.",
+              "pm.test(\"T06 - Valid JSON response\", function () {",
+              "    pm.expect(validJson).to.eql(true);",
+              "});",
+              "",
+              "// 3. El sistema no debe declarar éxito.",
+              "pm.test(\"T06 - Success is false\", function () {",
+              "    pm.expect(responseBody.success).to.eql(false);",
+              "});",
+              "",
+              "// 4. Identificar el error de almacenamiento.",
+              "pm.test(\"T06 - Storage error identified\", function () {",
+              "    pm.expect(responseBody.error).to.eql(\"storage_error\");",
+              "});",
+              "",
+              "// 5. Mensaje esperado.",
+              "pm.test(\"T06 - Storage error message\", function () {",
+              "    pm.expect(responseBody.message).to.eql(",
+              "        \"The contact could not be stored. Please try again later.\"",
+              "    );",
+              "});",
+              ""
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-lead-capture-key",
+            "value": "{{lead_capture_secret}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"full_name\": \"Prueba Fallo de Almacenamiento\",\r\n  \"email\": \"prueba.collection.t06.storage.20261208@example.com\",\r\n  \"service\": \"Prueba de manejo de errores\",\r\n  \"message\": \"Solicitud para comprobar el tratamiento de errores de almacenamiento.\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{n8n_base_url}}/webhook-test/{{webhook_path}}",
+          "host": [
+            "{{n8n_base_url}}"
+          ],
+          "path": [
+            "webhook-test",
+            "{{webhook_path}}"
+          ]
+        },
+        "description": "StartFragment\n\n**Objetivo:** comprobar que el sistema controle los errores producidos durante una operación de inserción en n8n Data Tables.\n\n**Precondición:** provocar temporalmente un error de resolución de la tabla, utilizando un nombre inexistente en el nodo `Insert New Lead`.\n\n**Resultado esperado:** HTTP 502 Bad Gateway.\n\n**Respuesta esperada:** `success: false`, `error: storage_error` y el mensaje genérico de fallo de almacenamiento.\n\n**Efecto esperado:** ninguna fila nueva en Data Tables y ninguna notificación de Telegram.\n\n**Precaución:** restaurar inmediatamente la selección de la tabla `leads` después de la prueba.\n\nEndFragment"
+      },
+      "response": []
+    },
+    {
+      "name": "T07 - Fallo de notificación Telegram",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "let responseBody;",
+              "let validJson = true;",
+              "",
+              "try {",
+              "    responseBody = pm.response.json();",
+              "} catch (error) {",
+              "    validJson = false;",
+              "    responseBody = {};",
+              "}",
+              "",
+              "// 1. El contacto debe haberse registrado.",
+              "pm.test(\"T07 - HTTP 201 Created\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "",
+              "// 2. Respuesta JSON válida.",
+              "pm.test(\"T07 - Valid JSON response\", function () {",
+              "    pm.expect(validJson).to.eql(true);",
+              "});",
+              "",
+              "// 3. El registro principal fue exitoso.",
+              "pm.test(\"T07 - Success is true\", function () {",
+              "    pm.expect(responseBody.success).to.eql(true);",
+              "});",
+              "",
+              "// 4. Telegram debe aparecer como fallido.",
+              "pm.test(\"T07 - Notification status is failed\", function () {",
+              "    pm.expect(responseBody.notification_status).to.eql(\"failed\");",
+              "});",
+              "",
+              "// 5. Mensaje esperado.",
+              "pm.test(\"T07 - Notification failure message\", function () {",
+              "    pm.expect(responseBody.message).to.eql(",
+              "        \"Contact received and stored successfully, but notification could not be delivered.\"",
+              "    );",
+              "});",
+              ""
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-lead-capture-key",
+            "value": "{{lead_capture_secret}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"full_name\": \"Prueba Fallo de Notificacion Telegram\",\r\n  \"email\": \"prueba.collection.t07.telegram.20261208@example.com\",\r\n  \"service\": \"Prueba de manejo de notificaciones\",\r\n  \"message\": \"Solicitud sintetica para comprobar que el almacenamiento sea exitoso aunque falle Telegram.\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{n8n_base_url}}/webhook-test/{{webhook_path}}",
+          "host": [
+            "{{n8n_base_url}}"
+          ],
+          "path": [
+            "webhook-test",
+            "{{webhook_path}}"
+          ]
+        },
+        "description": "StartFragment\n\n**Objetivo:** comprobar que un fallo de Telegram no invalide el registro de un contacto que ya fue almacenado correctamente.\n\n**Precondición:** provocar temporalmente un error en el envío de Telegram mediante un Chat ID inválido (`0`).\n\n**Resultado esperado:** HTTP 201 Created.\n\n**Respuesta esperada:** `success: true`, `notification_status: failed` y el mensaje que informa que el contacto fue almacenado, pero la notificación no pudo entregarse.\n\n**Efecto esperado:** una nueva fila en Data Tables y ninguna notificación en el chat real.\n\n**Precaución:** restaurar inmediatamente el Chat ID original configurado en tu propia instancia después de la prueba.\n\nEndFragment"
+      },
+      "response": []
+    },
+    {
+      "name": "T08 - Header Auth ausente",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "// T08 - Header Auth ausente",
+              "",
+              "const responseText = pm.response.text();",
+              "",
+              "pm.test(\"T08 - HTTP 403 Forbidden\", function () {",
+              "    pm.response.to.have.status(403);",
+              "});",
+              "",
+              "pm.test(\"T08 - Authorization rejection message\", function () {",
+              "    pm.expect(responseText).to.include(",
+              "        \"Authorization data is wrong!\"",
+              "    );",
+              "});",
+              ""
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-lead-capture-key",
+            "value": "{{lead_capture_secret}}",
+            "disabled": true
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"full_name\": \"Prueba Header Auth Ausente\",\r\n  \"email\": \"prueba.collection.t08@example.com\",\r\n  \"service\": \"Prueba de autenticacion\",\r\n  \"message\": \"Solicitud para comprobar el rechazo de solicitudes sin autenticacion.\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{n8n_base_url}}/webhook-test/{{webhook_path}}",
+          "host": [
+            "{{n8n_base_url}}"
+          ],
+          "path": [
+            "webhook-test",
+            "{{webhook_path}}"
+          ]
+        },
+        "description": "StartFragment\n\n**Objetivo:** comprobar que el Webhook rechace solicitudes que no incluyen la cabecera de autenticación.\n\n**Precondición:** deshabilitar temporalmente la cabecera `x-lead-capture-key` en Postman.\n\n**Resultado esperado:** HTTP 403 Forbidden.\n\n**Respuesta esperada:** `Authorization data is wrong!`.\n\n**Efecto esperado:** la solicitud debe ser rechazada antes de iniciar la ejecución del workflow. No debe insertarse ningún registro ni enviarse ninguna notificación de Telegram.\n\nEndFragment"
+      },
+      "response": []
+    },
+    {
+      "name": "T09 - Header Auth incorrecto",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "// T09 - Header Auth incorrecto",
+              "",
+              "const responseText = pm.response.text();",
+              "",
+              "pm.test(\"T09 - HTTP 403 Forbidden\", function () {",
+              "    pm.response.to.have.status(403);",
+              "});",
+              "",
+              "pm.test(\"T09 - Authorization rejection message\", function () {",
+              "    pm.expect(responseText).to.include(",
+              "        \"Authorization data is wrong!\"",
+              "    );",
+              "});",
+              ""
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-lead-capture-key",
+            "value": "invalid-test-value-000000000000"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"full_name\": \"Prueba Header Auth Incorrecto\",\r\n  \"email\": \"prueba.collection.t09@example.com\",\r\n  \"service\": \"Prueba de autenticacion\",\r\n  \"message\": \"Solicitud para comprobar el rechazo de una clave de autenticacion incorrecta.\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{n8n_base_url}}/webhook-test/{{webhook_path}}",
+          "host": [
+            "{{n8n_base_url}}"
+          ],
+          "path": [
+            "webhook-test",
+            "{{webhook_path}}"
+          ]
+        },
+        "description": "StartFragment\n\n**Objetivo:** comprobar que el Webhook rechace solicitudes que contienen una cabecera de autenticación con un valor incorrecto.\n\n**Precondición:** enviar una clave ficticia en `x-lead-capture-key`, sin modificar la credencial real de n8n ni las variables del entorno.\n\n**Resultado esperado:** HTTP 403 Forbidden.\n\n**Respuesta esperada:** `Authorization data is wrong!`.\n\n**Efecto esperado:** la solicitud debe ser rechazada antes de iniciar la ejecución del workflow. No debe insertarse ningún registro ni enviarse ninguna notificación de Telegram.\n\nEndFragment"
+      },
+      "response": []
+    },
+    {
+      "name": "T10 - Header Auth válido",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "// T10 - Header Auth válido",
+              "",
+              "let responseBody;",
+              "let validJson = true;",
+              "",
+              "try {",
+              "    responseBody = pm.response.json();",
+              "} catch (error) {",
+              "    validJson = false;",
+              "    responseBody = {};",
+              "}",
+              "",
+              "// 1. La autenticación permite completar la solicitud.",
+              "pm.test(\"T10 - HTTP 201 Created\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "",
+              "// 2. Respuesta JSON válida.",
+              "pm.test(\"T10 - Valid JSON response\", function () {",
+              "    pm.expect(validJson).to.eql(true);",
+              "});",
+              "",
+              "// 3. El sistema confirma el éxito.",
+              "pm.test(\"T10 - Success is true\", function () {",
+              "    pm.expect(responseBody.success).to.eql(true);",
+              "});",
+              "",
+              "// 4. Mensaje esperado.",
+              "pm.test(\"T10 - Success message\", function () {",
+              "    pm.expect(responseBody.message).to.eql(",
+              "        \"Contact received and stored successfully.\"",
+              "    );",
+              "});",
+              "",
+              "// 5. Notificación exitosa.",
+              "pm.test(\"T10 - Telegram notification sent\", function () {",
+              "    pm.expect(responseBody.notification_status).to.eql(\"sent\");",
+              "});",
+              ""
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-lead-capture-key",
+            "value": "{{lead_capture_secret}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"full_name\": \"Prueba Header Auth Valido\",\r\n  \"email\": \"prueba.collection.t10.reintento.20261209@example.com\",\r\n  \"service\": \"Prueba de autenticacion\",\r\n  \"message\": \"Solicitud para verificar el acceso mediante una clave de autenticacion valida.\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{n8n_base_url}}/webhook-test/{{webhook_path}}",
+          "host": [
+            "{{n8n_base_url}}"
+          ],
+          "path": [
+            "webhook-test",
+            "{{webhook_path}}"
+          ]
+        },
+        "description": "StartFragment\n\n**Objetivo:** comprobar que el Webhook permita el acceso cuando la solicitud contiene la cabecera de autenticación correcta.\n\n**Precondición:** utilizar la variable `{{lead_capture_secret}}` con su valor válido, almacenado en el entorno local de Postman.\n\n**Resultado esperado:** HTTP 201 Created.\n\n**Respuesta esperada:** `success: true` y `notification_status: sent`.\n\n**Efecto esperado:** una nueva fila en Data Tables y una notificación recibida en Telegram.\n\n**Seguridad:** no compartir ni incluir el valor real del secreto en la documentación o en los archivos exportados.\n\nEndFragment"
+      },
+      "response": []
+    },
+    {
+      "name": "T11 - Método HTTP no permitido",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "// T11 - Método HTTP no permitido",
+              "",
+              "const responseText = pm.response.text();",
+              "",
+              "// 1. Código HTTP esperado.",
+              "pm.test(\"T11 - HTTP 404 Not Found\", function () {",
+              "    pm.response.to.have.status(404);",
+              "});",
+              "",
+              "// 2. El endpoint debe identificar el método incorrecto.",
+              "pm.test(\"T11 - GET method not registered\", function () {",
+              "    pm.expect(responseText).to.include(",
+              "        \"This webhook is not registered for GET requests.\"",
+              "    );",
+              "});",
+              "",
+              "// 3. El mensaje debe sugerir POST.",
+              "pm.test(\"T11 - POST method suggested\", function () {",
+              "    pm.expect(responseText).to.include(",
+              "        \"Did you mean to make a POST request?\"",
+              "    );",
+              "});",
+              ""
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-lead-capture-key",
+            "value": "{{lead_capture_secret}}"
+          }
+        ],
+        "url": {
+          "raw": "{{n8n_base_url}}/webhook-test/{{webhook_path}}",
+          "host": [
+            "{{n8n_base_url}}"
+          ],
+          "path": [
+            "webhook-test",
+            "{{webhook_path}}"
+          ]
+        },
+        "description": "StartFragment\n\n**Objetivo:** comprobar que el Webhook rechace solicitudes que utilizan un método HTTP distinto de POST.\n\n**Método enviado:** GET.\n\n**Método permitido:** POST.\n\n**Resultado esperado:** HTTP 404 Not Found.\n\n**Respuesta esperada:** mensaje que indique que el Webhook no está registrado para solicitudes GET y sugiera utilizar POST.\n\n**Efecto esperado:** ninguna ejecución del workflow, ninguna inserción en Data Tables y ninguna notificación de Telegram.\n\nEndFragment"
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "webhook_path",
+      "value": "configure-a-unique-path",
+      "type": "string",
+      "description": "Configura aquí el valor exacto del campo Path del nodo Webhook de tu propia instancia n8n."
+    }
+  ]
+}
