@@ -4,6 +4,8 @@
 
 [Español](#español) · [English](#english)
 
+**Project resources:** [Architecture](docs/ARCHITECTURE.md) · [Test plan](docs/TESTING.md) · [Security](SECURITY.md) · [n8n workflow](workflow/Automated_Lead_Capture_Main_Workflow.json) · [Postman collection](postman/Automated_Lead_Capture_API_Tests.postman_collection.json)
+
 ---
 
 ## Español
@@ -28,41 +30,23 @@ El repositorio contiene exportaciones públicas saneadas del workflow y de la co
 
 ### Arquitectura
 
-```text
-Cliente HTTP / Postman
-        |
-        | POST + x-lead-capture-key
-        v
-     Webhook
-        |
-        v
-Validate & Normalize Lead
-        |
-        v
-   Is Lead Valid? -------- inválido ------> HTTP 400
-        |
-        | válido
-        v
-  Check Existing Lead --- duplicado -----> HTTP 409
-        |
-        v
-    Check New Lead
-        |
-        v
- Prepare Lead for Insert
-        |
-        v
-    Insert New Lead ----- error ---------> HTTP 502
-        |
-        | insertado
-        v
- Send Lead Notification
-       / \
-      /   \
- enviado  error
-    |       |
-  HTTP 201  HTTP 201
-  sent      failed
+El flujo de validación inicia dos comprobaciones independientes sobre la tabla `leads`: una identifica duplicados y la otra permite continuar únicamente cuando el correo no existe.
+
+```mermaid
+flowchart TD
+    Client["Cliente HTTP / Postman"] -->|"POST + x-lead-capture-key"| Webhook["Webhook · Header Auth"]
+    Webhook --> Validate["Validate & Normalize Lead"]
+    Validate --> Decision{"Is Lead Valid?"}
+    Decision -->|"Inválido"| Invalid["Respond 400 · Validation Error"]
+    Decision -->|"Válido"| CheckExisting["Check Existing Lead"]
+    Decision -->|"Válido"| CheckNew["Check New Lead"]
+    CheckExisting -->|"Correo existente"| Duplicate["Respond 409 · Duplicate Lead"]
+    CheckNew -->|"Correo no existente"| Prepare["Prepare Lead for Insert"]
+    Prepare --> Insert["Insert New Lead"]
+    Insert -->|"Error de almacenamiento"| StorageError["Respond 502 · Storage Error"]
+    Insert -->|"Inserción correcta"| Telegram["Send Lead Notification"]
+    Telegram -->|"Envío correcto"| Sent["Respond 201 · notification_status = sent"]
+    Telegram -->|"Error de notificación"| Failed["Respond 201 · notification_status = failed"]
 ```
 
 ### Tecnologías
@@ -172,6 +156,27 @@ La exportación pública de Postman ajusta T05 para que utilice el correo introd
 ### Overview
 
 Automated Lead Capture is a self-hosted automation built with **n8n**, **n8n Data Tables**, **Telegram**, and **Postman**. It exposes an HTTP `POST` Webhook protected by header authentication. The workflow validates and normalizes incoming JSON contacts, checks for duplicates, stores new leads, and sends a Telegram notification.
+
+### Architecture
+
+The valid path starts two independent lookups against the `leads` table: one detects an existing email, while the other allows a new email to continue to storage.
+
+```mermaid
+flowchart TD
+    Client["HTTP client / Postman"] -->|"POST + x-lead-capture-key"| Webhook["Webhook · Header Auth"]
+    Webhook --> Validate["Validate & Normalize Lead"]
+    Validate --> Decision{"Is Lead Valid?"}
+    Decision -->|"Invalid"| Invalid["Respond 400 · Validation Error"]
+    Decision -->|"Valid"| CheckExisting["Check Existing Lead"]
+    Decision -->|"Valid"| CheckNew["Check New Lead"]
+    CheckExisting -->|"Email exists"| Duplicate["Respond 409 · Duplicate Lead"]
+    CheckNew -->|"Email does not exist"| Prepare["Prepare Lead for Insert"]
+    Prepare --> Insert["Insert New Lead"]
+    Insert -->|"Storage error"| StorageError["Respond 502 · Storage Error"]
+    Insert -->|"Insert succeeded"| Telegram["Send Lead Notification"]
+    Telegram -->|"Sent"| Sent["Respond 201 · notification_status = sent"]
+    Telegram -->|"Failed"| Failed["Respond 201 · notification_status = failed"]
+```
 
 ### Main features
 

@@ -15,11 +15,14 @@ The validation Code node trims the four fields, rejects missing/non-string/blank
 
 ## Workflow stages
 
+The valid output of `Is Lead Valid?` branches to two independent Data Table checks. `Check Existing Lead` returns HTTP 409 when a matching email exists; `Check New Lead` continues only when no matching email exists. These checks are not chained.
+
 1. **Webhook** — receives `POST` requests and enforces Header Auth.
 2. **Validate & Normalize Lead** — validates the body and returns only the required normalized data; HTTP headers are not propagated to later nodes.
 3. **Is Lead Valid?** — routes invalid requests to the HTTP 400 response.
-4. **Check Existing Lead** — checks whether `email_normalized` already exists; duplicates receive HTTP 409.
-5. **Check New Lead** — allows only non-existing email addresses to continue.
+4. **Check Existing Lead** — receives the valid branch and checks whether `email_normalized` already exists; if found, the workflow returns HTTP 409.
+5. **Check New Lead** — receives the same valid branch independently and checks whether `email_normalized` does not exist; only a non-existing email continues to preparation and insertion.
+
 6. **Prepare Lead for Insert** — adds `received_at`, `source=webhook`, and `status=new`.
 7. **Insert New Lead** — inserts the eight business fields into the `leads` Data Table. Its error output routes to HTTP 502.
 8. **Send Lead Notification** — formats a Telegram message, HTML-escapes user-controlled fields, and truncates long values for notification purposes only.
