@@ -192,11 +192,25 @@ La colección pública adapta T05 para utilizar el mismo correo de T01, enviado 
 
 ### Overview
 
-Automated Lead Capture is a self-hosted automation built with **n8n**, **n8n Data Tables**, **Telegram**, and **Postman**. It exposes an HTTP `POST` Webhook protected by header authentication. The workflow validates and normalizes incoming JSON contacts, checks for duplicates, stores new leads, and sends a Telegram notification.
+Automated Lead Capture is a self-hosted lead-intake automation built with **n8n**, **n8n Data Tables**, **Telegram**, and **Postman**. It exposes an HTTP `POST` Webhook protected by Header Auth. Incoming JSON contacts are validated and normalized, checked for duplicates, stored when new, and reported through a Telegram notification.
+
+This repository contains sanitized public exports of the n8n workflow and Postman collection. The original exports and private credentials are kept outside the repository.
+
+### Main features
+
+- Header authentication through the `x-lead-capture-key` request header.
+- JSON-body validation and four required string fields: `full_name`, `email`, `service`, and `message`.
+- Email normalization by trimming surrounding whitespace and converting the address to lowercase for duplicate comparison.
+- Duplicate detection using `email_normalized`.
+- Lead storage in n8n Data Tables.
+- ISO 8601 receipt timestamp using the `America/Caracas` time zone.
+- Telegram notifications with HTML escaping and per-field length limits.
+- Separate error-handling paths for storage failures and notification failures.
+- Automated API tests with Postman.
 
 ### Architecture
 
-The valid output of `Is Lead Valid?` branches to two independent Data Table checks. `Check Existing Lead` detects an existing normalized email, while `Check New Lead` allows only a non-existing email to continue to storage.
+The valid output of `Is Lead Valid?` branches to two independent Data Table checks. `Check Existing Lead` detects an existing normalized email and routes duplicates to HTTP 409. `Check New Lead` independently allows only a non-existing email to continue to preparation and insertion. The checks are not chained.
 
 ```mermaid
 flowchart TD
@@ -215,16 +229,159 @@ flowchart TD
     Telegram -->|"Failed"| Failed["Respond 201 · notification_status = failed"]
 ```
 
-![n8n workflow overview](docs/images/01-workflow-overview.png)
+![Overview of the n8n public-validation workflow](docs/images/01-workflow-overview.png)
+
+See [the architecture and data-flow documentation](docs/ARCHITECTURE.md) for node-by-node details.
+
+### Technologies
+
+- **n8n 2.46.6** — workflow orchestration (the version used during project validation).
+- **n8n Data Tables** — lead storage.
+- **Telegram Bot API** — notifications.
+- **Postman Collection v2.1** — API requests and automated assertions.
+- **Docker Desktop + WSL2** — local development environment used for the project.
+
+### Data schema
+
+The `leads` table uses eight business fields, all stored as strings:
+
+| Field | Purpose |
+|---|---|
+| `received_at` | Receipt date and time in ISO 8601 format. |
+| `full_name` | Contact's name. |
+| `email` | Received email after trimming surrounding whitespace. |
+| `email_normalized` | Lowercase email used for duplicate detection. |
+| `service` | Service the contact is interested in. |
+| `message` | Contact's message. |
+| `source` | Record origin (`webhook`). |
+| `status` | Initial record status (`new`). |
+
+n8n also manages system fields such as `id`, `createdAt`, and `updatedAt`.
+
+### HTTP responses
+
+| Code | Scenario | Response / effect |
+|---|---|---|
+| `201` | Lead stored and Telegram notification sent | `success: true`, `notification_status: sent`. |
+| `201` | Lead stored, but Telegram notification failed | `success: true`, `notification_status: failed`. |
+| `400` | Invalid JSON body or fields | Returns `is_valid: false` and validation errors. |
+| `403` | Header Auth missing or incorrect | Request is rejected before the workflow executes. |
+| `404` | HTTP method not registered for the Webhook | The endpoint is configured for `POST`. |
+| `409` | Email already exists | `error: duplicate_lead`; no additional row is inserted. |
+| `502` | Data Table insert failed | `error: storage_error`; the notification step is not called. |
+
+### Visual evidence
+
+The screenshots below document the workflow, HTTP responses, controlled failures, Data Table storage, and Telegram notifications. The complete test matrix and evidence notes are available in [docs/TESTING.md](docs/TESTING.md).
+
+**Workflow and HTTP overview**
+
+![Full n8n workflow](docs/images/01-workflow-overview.png)
+
+![HTTP status overview for all eleven requests](docs/images/16-postman-http-status-overview.png)
+
+**Validation and duplicate detection**
+
+| T02 — Missing required field | T03 — Blank required field |
+|---|---|
+| ![T02 validation response](docs/images/04-postman-t02-missing-field-response.png) | ![T03 validation response](docs/images/05-postman-t03-empty-field-response.png) |
+
+| T04 — Invalid email | T05 — Duplicate contact |
+|---|---|
+| ![T04 invalid email response](docs/images/06-postman-t04-invalid-email-response.png) | ![T05 duplicate response](docs/images/07-postman-t05-duplicate-response.png) |
+
+**Authentication and HTTP method checks**
+
+| T08 — Missing authentication | T09 — Incorrect authentication | T11 — Unsupported method |
+|---|---|---|
+| ![T08 authorization response](docs/images/08-postman-t08-missing-auth-response.png) | ![T09 authorization response](docs/images/09-postman-t09-invalid-auth-response.png) | ![T11 unsupported method response](docs/images/10-postman-t11-method-not-allowed-response.png) |
+
+**Controlled error handling**
+
+| T06 — Storage failure | T07 — Telegram notification failure |
+|---|---|
+| ![T06 HTTP 502 and five passing assertions](docs/images/11-postman-t06-storage-error-test-results.png) | ![T07 HTTP 201, failed notification status, and five passing assertions](docs/images/12-postman-t07-telegram-error-test-results.png) |
+
+**Storage and notifications**
+
+| Public-validation Data Table | Received Telegram notifications |
+|---|---|
+| ![First view of the public-validation Data Table](docs/images/13-data-table-public-validation-columns-1.png) | ![Examples of Telegram lead notifications](docs/images/15-telegram-notification-examples.png) |
+
+The additional Data Table columns are shown in [the second table screenshot](docs/images/14-data-table-public-validation-columns-2.png). Detailed response-body captures for T01 and T10 are available as [T01 evidence](docs/images/17-postman-t01-response-detail.png) and [T10 evidence](docs/images/18-postman-t10-response-detail.png). The initial T01 response-body capture is also available [here](docs/images/02-postman-t01-response-body.png).
+
+### Repository structure
+
+```text
+.
+├── README.md
+├── SECURITY.md
+├── .gitignore
+├── workflow/
+│   └── Automated_Lead_Capture_Main_Workflow.json
+├── postman/
+│   └── Automated_Lead_Capture_API_Tests.postman_collection.json
+└── docs/
+    ├── ARCHITECTURE.md
+    ├── TESTING.md
+    └── images/
+        └── (project screenshots and visual evidence)
+```
+
+### Prerequisites
+
+- An n8n instance accessible from Postman.
+- Access to n8n Data Tables.
+- A Telegram bot and a destination chat where the bot is allowed to send messages.
+- Postman.
+
+### Installation and configuration
+
+1. Import `workflow/Automated_Lead_Capture_Main_Workflow.json` into your n8n project as a **new workflow**. Do not overwrite an existing workflow.
+2. In the `Webhook` node, define a unique `Path`; keep the HTTP method as `POST` and authentication as `Header Auth`.
+3. Create a **Header Auth** credential with header name `x-lead-capture-key` and a new secret of your own. Assign it to the Webhook node.
+4. In the same n8n project, create a Data Table named `leads` with the eight business fields listed above, all of type String.
+5. In `Check Existing Lead`, `Check New Lead`, and `Insert New Lead`, select the newly created `leads` table through the n8n UI. The table identifier in the public export is intentionally a placeholder and does not refer to a real instance.
+6. Create or select a Telegram credential and assign it to `Send Lead Notification`.
+7. Replace `YOUR_TELEGRAM_CHAT_ID` with the destination chat ID in the local node configuration. Do not commit this value or include it in public files.
+8. Save the workflow. When testing with the Webhook Test URL, click **Execute workflow** in the editor before sending each request from Postman.
+9. Import `postman/Automated_Lead_Capture_API_Tests.postman_collection.json` into Postman.
+10. Create a local Postman environment with these variables:
+
+    | Variable | Value |
+    |---|---|
+    | `n8n_base_url` | Your instance base URL, for example `http://127.0.0.1:5678`. |
+    | `webhook_path` | The exact same value configured in the Webhook node's `Path` field. |
+    | `lead_capture_secret` | The same secret configured in the Header Auth credential. Mark this variable as sensitive/secret in Postman. |
+
+11. Select that environment and run requests individually, following [docs/TESTING.md](docs/TESTING.md).
+
+**Important:** the exported workflow is inactive and contains an example configuration path. These instructions describe local testing with the Test URL; they do not activate or publish a production endpoint.
 
 ### Validation results
 
-Two validation cycles were completed. Each cycle executed the eleven Postman requests individually and finished with **44/44 passing assertions as reported in Postman's final Test Results**: the original development workflow and the sanitized public export imported as a separate workflow with its own Data Table and Postman environment. The public-export validation ran in the same n8n instance, not in a newly provisioned n8n installation.
+Two validation cycles were completed. In each cycle, all eleven Postman requests were executed individually, with **44/44 assertions passing in the final results reported during the sessions**:
 
-See [the test matrix and evidence index](docs/TESTING.md) for the scenarios, side effects, and retained screenshots.
+1. **Original development workflow:** functional validation during project development.
+2. **Sanitized public export:** the sanitized workflow was imported as a separate workflow, with a dedicated Data Table (`leads_public_validation`), separately configured credentials, and a separate Postman environment. This validation took place in the same n8n instance used during development; it was not performed on a newly provisioned n8n installation.
 
-### Production considerations
+During public-export validation, T01, T07, and T10 stored contacts, so the test table ended with three records. T07 stored the lead but did not deliver a notification, as expected. T06 did not insert a record and did not send a notification.
 
-This is a locally validated portfolio project, not a production-ready public service. The duplicate check and insert are not atomic. A public deployment would require HTTPS, abuse/rate controls, privacy and retention decisions, secure secret management, monitoring, and additional reliability testing.
+The first T10 run against the original workflow experienced a transient Telegram connection interruption. A standalone retry of the Telegram node succeeded, and a subsequent complete T10 request using a new email passed all five assertions. The incident and its resolution are documented in [docs/TESTING.md](docs/TESTING.md).
 
-See `docs/ARCHITECTURE.md`, `docs/TESTING.md`, and `SECURITY.md` for implementation details.
+The public Postman collection adjusts T05 to use the same email introduced by T01, with uppercase letters and surrounding whitespace, making the duplicate test reproducible after a clean setup.
+
+The retained screenshots provide supporting evidence for selected HTTP responses, the T06/T07 Postman Test Results panels, Data Table records, and Telegram notifications. They are not screenshots of every assertion panel for every request; the 44/44 totals are recorded from the final test results reported during the sessions.
+
+### Known limitations and future improvements
+
+- Duplicate detection uses a lookup followed by a separate insert. This is not atomic; concurrent requests for the same email could pass the check simultaneously and create duplicates (a race condition).
+- Email validation uses a pragmatic regular expression rather than a complete implementation of every case allowed by email standards.
+- Header Auth does not replace abuse prevention, request-rate limiting, or spam protection.
+- Telegram notifications do not use a persistent queue or automated retry policy.
+- Before public deployment, the system would need HTTPS, secure secret management, a privacy and data-retention policy, abuse controls, monitoring, and additional testing.
+- The public exports were validated in a separate workflow within the same n8n instance, not in a completely new instance. This portfolio project should not be considered production-ready without the additional measures described above.
+
+---
+
+For implementation details, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/TESTING.md](docs/TESTING.md), and [SECURITY.md](SECURITY.md).
