@@ -4,7 +4,7 @@
 
 [Español](#español) · [English](#english)
 
-**Project resources:** [Architecture](docs/ARCHITECTURE.md) · [Test plan](docs/TESTING.md) · [Security](SECURITY.md) · [n8n workflow](workflow/Automated_Lead_Capture_Main_Workflow.json) · [Postman collection](postman/Automated_Lead_Capture_API_Tests.postman_collection.json)
+**Project resources:** [Architecture](docs/ARCHITECTURE.md) · [Test plan and evidence](docs/TESTING.md) · [Security](SECURITY.md) · [n8n workflow](workflow/Automated_Lead_Capture_Main_Workflow.json) · [Postman collection](postman/Automated_Lead_Capture_API_Tests.postman_collection.json)
 
 ---
 
@@ -19,7 +19,7 @@ El repositorio contiene exportaciones públicas saneadas del workflow y de la co
 ### Funcionalidades
 
 - Autenticación mediante el encabezado `x-lead-capture-key`.
-- Validación de cuerpo JSON y de cuatro campos obligatorios: `full_name`, `email`, `service` y `message`.
+- Validación del cuerpo JSON y de cuatro campos obligatorios: `full_name`, `email`, `service` y `message`.
 - Normalización del correo: eliminación de espacios externos y conversión a minúsculas para la comparación.
 - Detección de contactos duplicados mediante `email_normalized`.
 - Registro de contactos en n8n Data Tables.
@@ -48,6 +48,12 @@ flowchart TD
     Telegram -->|"Envío correcto"| Sent["Respond 201 · notification_status = sent"]
     Telegram -->|"Error de notificación"| Failed["Respond 201 · notification_status = failed"]
 ```
+
+Vista del workflow importado para la validación pública:
+
+![Vista general del workflow de n8n](docs/images/01-workflow-overview.png)
+
+Consulta [la descripción técnica de arquitectura y flujo de datos](docs/ARCHITECTURE.md).
 
 ### Tecnologías
 
@@ -86,6 +92,30 @@ n8n administra además campos de sistema como `id`, `createdAt` y `updatedAt`.
 | `409` | Correo ya registrado | `error: duplicate_lead`; no se inserta otro registro. |
 | `502` | Fallo al insertar en Data Tables | `error: storage_error`; no se envía la notificación. |
 
+### Evidencias visuales
+
+Las siguientes capturas documentan el workflow, las respuestas HTTP, los errores controlados, el almacenamiento y las notificaciones. La matriz completa de pruebas y las limitaciones de cada evidencia se encuentran en [docs/TESTING.md](docs/TESTING.md).
+
+**Workflow y resultados de Postman**
+
+![Workflow completo](docs/images/01-workflow-overview.png)
+
+![Resumen de estados HTTP de las once solicitudes](docs/images/16-postman-http-status-overview.png)
+
+**Manejo de errores**
+
+| Fallo de almacenamiento — T06 | Fallo de Telegram — T07 |
+|---|---|
+| ![T06: HTTP 502 y cinco aserciones superadas](docs/images/11-postman-t06-storage-error-test-results.png) | ![T07: HTTP 201, notificación fallida y cinco aserciones superadas](docs/images/12-postman-t07-telegram-error-test-results.png) |
+
+**Almacenamiento y notificaciones**
+
+| Registros en Data Tables | Notificaciones recibidas |
+|---|---|
+| ![Data Table de validación, primera vista](docs/images/13-data-table-public-validation-columns-1.png) | ![Ejemplos de notificaciones de Telegram](docs/images/15-telegram-notification-examples.png) |
+
+La segunda vista de columnas de la Data Table está disponible en [docs/images/14-data-table-public-validation-columns-2.png](docs/images/14-data-table-public-validation-columns-2.png).
+
 ### Estructura del repositorio
 
 ```text
@@ -99,7 +129,9 @@ n8n administra además campos de sistema como `id`, `createdAt` y `updatedAt`.
 │   └── Automated_Lead_Capture_API_Tests.postman_collection.json
 └── docs/
     ├── ARCHITECTURE.md
-    └── TESTING.md
+    ├── TESTING.md
+    └── images/
+        └── (evidencias visuales del proyecto)
 ```
 
 ### Requisitos previos
@@ -132,13 +164,18 @@ n8n administra además campos de sistema como `id`, `createdAt` y `updatedAt`.
 
 **Importante:** el workflow exportado está inactivo y utiliza una ruta de configuración de ejemplo. Esta guía describe la preparación para pruebas locales con la Test URL; no activa ni publica el endpoint de producción.
 
-### Resultados de validación del proyecto
+### Resultados de validación
 
-En el entorno local de desarrollo se ejecutaron individualmente las 11 solicitudes de la colección. Los resultados finales reportados fueron **44 de 44 aserciones superadas**. Las pruebas incluyeron validación, duplicados, autenticación, método HTTP, almacenamiento y errores de Telegram.
+Se completaron dos ciclos de validación, cada uno ejecutando individualmente las once solicitudes de la colección y obteniendo **44/44 aserciones superadas en los resultados finales reportados**:
 
-Durante la primera ejecución de T10 hubo una interrupción transitoria de conexión con Telegram. El reintento aislado del nodo fue satisfactorio y una repetición de T10 con un correo nuevo superó sus cinco aserciones. La incidencia y su resolución deben conservarse como parte del historial técnico.
+1. **Workflow original:** validación funcional durante el desarrollo del proyecto.
+2. **Exportación pública:** el workflow saneado se importó como una copia independiente, con una Data Table dedicada (`leads_public_validation`), credenciales configuradas para la prueba y un entorno separado de Postman. Esta validación se realizó dentro de la misma instancia n8n utilizada durante el desarrollo; no fue una instalación nueva e independiente de n8n.
 
-La exportación pública de Postman ajusta T05 para que utilice el correo introducido por T01 con mayúsculas y espacios externos. La estructura y las aserciones se revisaron, pero esta versión pública modificada **no se ha vuelto a ejecutar en una instancia independiente**.
+En la validación pública, los contactos de T01, T07 y T10 quedaron almacenados, por lo que la tabla de prueba terminó con tres registros. T07 almacenó el contacto, pero no entregó una notificación, como estaba previsto. T06 no insertó un registro ni generó una notificación.
+
+Durante la primera ejecución de T10 en el workflow original hubo una interrupción transitoria de conexión con Telegram. El reintento aislado del nodo fue satisfactorio y una repetición completa de T10 con un correo nuevo superó sus cinco aserciones. La incidencia y su resolución se conservan en `docs/TESTING.md`.
+
+La colección pública adapta T05 para utilizar el mismo correo de T01, enviado con mayúsculas y espacios externos, de modo que la prueba de duplicados sea reproducible en una instalación recién configurada.
 
 ### Limitaciones conocidas y mejoras futuras
 
@@ -147,7 +184,7 @@ La exportación pública de Postman ajusta T05 para que utilice el correo introd
 - La autenticación Header Auth no sustituye controles de abuso, límites de solicitudes ni protección contra spam.
 - La notificación de Telegram no tiene una cola persistente ni una política de reintentos automatizada.
 - Antes de un despliegue público se necesitan HTTPS, gestión segura de secretos, política de privacidad/retención de datos, controles de abuso, monitoreo y pruebas adicionales.
-- El proyecto fue validado en un entorno local de pruebas; no debe considerarse listo para producción sin esas medidas.
+- La validación de las exportaciones públicas se realizó en un workflow separado dentro de la misma instancia n8n, no en una instancia completamente nueva. El proyecto no debe considerarse listo para producción sin las medidas adicionales indicadas.
 
 ---
 
@@ -159,7 +196,7 @@ Automated Lead Capture is a self-hosted automation built with **n8n**, **n8n Dat
 
 ### Architecture
 
-The valid path starts two independent lookups against the `leads` table: one detects an existing email, while the other allows a new email to continue to storage.
+The valid output of `Is Lead Valid?` branches to two independent Data Table checks. `Check Existing Lead` detects an existing normalized email, while `Check New Lead` allows only a non-existing email to continue to storage.
 
 ```mermaid
 flowchart TD
@@ -178,25 +215,16 @@ flowchart TD
     Telegram -->|"Failed"| Failed["Respond 201 · notification_status = failed"]
 ```
 
-### Main features
+![n8n workflow overview](docs/images/01-workflow-overview.png)
 
-- Header authentication using `x-lead-capture-key`.
-- Validation of the JSON body and four required string fields: `full_name`, `email`, `service`, and `message`.
-- Email normalization for duplicate detection.
-- Lead storage in n8n Data Tables.
-- ISO 8601 receipt timestamp using `America/Caracas`.
-- Telegram notifications with HTML escaping and field-length limits.
-- Separate error paths for storage and notification failures.
-- Automated API assertions using Postman.
+### Validation results
 
-### Validation evidence
+Two validation cycles were completed. Each cycle executed the eleven Postman requests individually and finished with **44/44 passing assertions as reported in Postman's final Test Results**: the original development workflow and the sanitized public export imported as a separate workflow with its own Data Table and Postman environment. The public-export validation ran in the same n8n instance, not in a newly provisioned n8n installation.
 
-The development instance completed all 11 requests individually, with **44/44 assertions passing in the final results**. The first T10 run experienced a transient Telegram connection interruption; a standalone node retry succeeded, and a subsequent T10 run with a new email passed all five assertions.
-
-The public Postman export contains a portability adjustment to T05 so it depends on T01's test email. The public export has been structurally reviewed but has not yet been rerun against an independent n8n instance.
+See [the test matrix and evidence index](docs/TESTING.md) for the scenarios, side effects, and retained screenshots.
 
 ### Production considerations
 
 This is a locally validated portfolio project, not a production-ready public service. The duplicate check and insert are not atomic. A public deployment would require HTTPS, abuse/rate controls, privacy and retention decisions, secure secret management, monitoring, and additional reliability testing.
 
-See the Spanish documentation above and `docs/ARCHITECTURE.md`, `docs/TESTING.md`, and `SECURITY.md` for implementation details.
+See `docs/ARCHITECTURE.md`, `docs/TESTING.md`, and `SECURITY.md` for implementation details.
