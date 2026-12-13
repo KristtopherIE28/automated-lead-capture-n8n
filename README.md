@@ -188,6 +188,12 @@ La colección pública adapta T05 para utilizar el mismo correo de T01, enviado 
 
 ---
 
+### Licencia
+
+Este proyecto se distribuye bajo la licencia MIT. Consulta el archivo [LICENSE](LICENSE) para conocer los términos completos.
+
+La licencia cubre los archivos originales de este proyecto. Las herramientas, servicios, marcas y logotipos de terceros conservan sus respectivas licencias y derechos.
+
 ## English
 
 ### Overview
@@ -385,3 +391,9 @@ The retained screenshots provide supporting evidence for selected HTTP responses
 ---
 
 For implementation details, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/TESTING.md](docs/TESTING.md), and [SECURITY.md](SECURITY.md).
+
+### License
+
+This project is distributed under the MIT License. See the [LICENSE](LICENSE) file for the complete terms.
+
+The license covers the original project materials. Third-party tools, services, trademarks, and logos remain subject to their respective licenses and rights.
