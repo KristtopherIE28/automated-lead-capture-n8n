@@ -121,6 +121,7 @@ La segunda vista de columnas de la Data Table está disponible en [docs/images/1
 ```text
 .
 ├── README.md
+├── LICENSE
 ├── SECURITY.md
 ├── .gitignore
 ├── workflow/
@@ -321,6 +322,7 @@ The additional Data Table columns are shown in [the second table screenshot](doc
 ```text
 .
 ├── README.md
+├── LICENSE
 ├── SECURITY.md
 ├── .gitignore
 ├── workflow/
